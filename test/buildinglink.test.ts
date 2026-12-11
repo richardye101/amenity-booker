@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ensureCurrentApp, isCurrentAppUrl, isLegacyAmenityId, loadAmenities } from '../src/buildinglink.ts';
+import { ensureCurrentApp, isCurrentAppUrl, isLegacyAmenityId, loadAmenities, parseCurrentAmenityMeta, reservationOutcome } from '../src/buildinglink.ts';
 
 test('recognizes the current app after an auth redirect', () => {
   assert.equal(isCurrentAppUrl('https://auth.buildinglink.com/Account/Login'), false);
@@ -39,4 +39,25 @@ test('discovers current UUID amenity links', async () => {
     name: 'Basketball Court',
     requestPath: '/amenity-reservation/resident/amenities/a8319ade-c7d1-4fd5-8b95-d9bbecb3d2de/request',
   }]);
+});
+
+test('parses current amenity windows into UUID metadata', () => {
+  const meta = parseCurrentAmenityMeta('Basketball Court', 'Reservations can be placed only for dates through December 12, 2026. (Up to 0 weeks ahead) Hours of operation Saturday 6:00 AM to 12:00 AM', new Date(2026, 11, 11));
+
+  assert.deepEqual(meta, {
+    name: 'Basketball Court',
+    ruleType: 'fixed',
+    offsetDays: 1,
+    opensRule: '1 day(s) ahead — opens 00:00 the night it enters the window',
+    ruleLabel: 'Up to 0 weeks ahead',
+    advanceText: 'Reservations can be placed only for dates through December 12, 2026. (Up to 0 weeks ahead)',
+    hours: '6:00 AM to 12:00 AM',
+    adEnd: [2026, 12, 12],
+    scrapedOn: '2026-12-11',
+  });
+});
+
+test('maps a current requested reservation to a terminal requested outcome', () => {
+  assert.equal(reservationOutcome('Requested'), 'requested');
+  assert.equal(reservationOutcome('Reserved'), 'booked');
 });
