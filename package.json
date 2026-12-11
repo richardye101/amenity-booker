@@ -11,7 +11,8 @@
     "test": "node --test src/*.test.ts",
     "login": "node src/login.ts",
     "map-amenities": "node src/map-amenities.ts",
-    "scan": "node src/scan.ts availability"
+    "scan": "node src/scan.ts availability",
+    "test": "node --test test/*.test.ts"
   },
   "keywords": [],
   "author": "",

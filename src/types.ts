@@ -5,6 +5,10 @@ export interface Amenity {
   name: string;
 }
 
+export interface CurrentAmenity extends Amenity {
+  requestPath: string;
+}
+
 // Booking-window metadata scraped per amenity (webapp/amenities-meta.json).
 export interface AmenityMeta {
   name: string;
