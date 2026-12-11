@@ -9,3 +9,4 @@ webapp/queue.json
 webapp/my-reservations.json
 webapp/occupancy-*.json
 .env
+.worktrees/
