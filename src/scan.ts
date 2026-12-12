@@ -8,6 +8,7 @@ import { BASE_URL, META_FILE, MY_RES_FILE, occupancyFile } from './config.ts';
 import { autoLogin, onAuth } from './auth.ts';
 import { ensureCurrentApp, loadAmenities, parseCurrentAmenityMeta } from './buildinglink.ts';
 import { withBrowser } from './browser.ts';
+import type { Page } from 'playwright';
 
 function writeJson(file: string, obj: unknown): void {
   fs.writeFileSync(file, JSON.stringify(obj, null, 2));
@@ -150,39 +151,24 @@ function parseStart(dateStr: string | null, timeStr: string | null): number | nu
   return new Date(y, Number(mo) - 1, Number(d), h, Number(tm[2]), 0, 0).getTime();
 }
 
-// Scrape the My Reservations grid into structured rows (shared by scan + cancel).
-// editId comes from each row's "View/Edit" link (EditReservation.aspx?id=NNN) —
-// it's the handle we cancel by.
-async function readReservations(p: import('playwright').Page) {
-  const rows = await p.evaluate(() => {
-    const t = document.getElementById('ctl00_ContentPlaceHolder1_ReservationsGrid_ctl00') as HTMLTableElement | null;
-    if (!t) return [] as { amenity: string; details: string; status: string; editId: string | null }[];
-    return [...t.rows].slice(1).map((r) => {
-      const link = r.querySelector('a[href*="EditReservation.aspx"]') as HTMLAnchorElement | null;
-      const editId = link ? (link.getAttribute('href') || '').match(/[?&]id=(\d+)/i)?.[1] || null : null;
-      return {
-        amenity: (r.cells[0]?.innerText || '').replace(/\s+/g, ' ').trim(),
-        details: (r.cells[1]?.innerText || '').replace(/\s+/g, ' ').trim(),
-        status: (r.cells[2]?.innerText || '').replace(/\s+/g, ' ').trim(),
-        editId,
-      };
-    }).filter((r) => r.amenity);
-  });
-  return rows.map((r) => {
-    const m = r.details.match(/Duration:\s*[A-Za-z]*\s*(\d{1,2}\/\d{1,2}\/\d{2,4})\s+(\d{1,2}:\d{2}\s*[AP]M)\s+to\s+(\d{1,2}:\d{2}\s*[AP]M)/i);
-    const date = m ? m[1] : null, start = m ? m[2] : null, end = m ? m[3] : null;
-    return { amenity: r.amenity, status: r.status, date, start, end, editId: r.editId, startsAt: parseStart(date, start) };
-  }).sort((a, b) => (a.startsAt || 0) - (b.startsAt || 0));
+// ---- reservations ----------------------------------------------------------
+async function readReservations(p: Page) {
+  await ensureCurrentApp(p, console.log);
+  const view = p.getByText('View my reservations', { exact: true });
+  if (await view.count()) await view.click();
+  await p.getByTestId('resident-reservations-list').waitFor({ state: 'visible', timeout: 20_000 });
+  return (await p.getByTestId('resident-reservation-card').evaluateAll((cards) => cards.map((card) => {
+    const link = card.querySelector('a[href*="/reservations/"]') as HTMLAnchorElement | null;
+    const id = link?.href.match(/\/reservations\/([^/?#]+)/)?.[1] || null;
+    const text = (card.textContent || '').replace(/\s+/g, ' ').trim();
+    const parts = text.split(' · ');
+    return { amenity: parts[0] || text, status: /requested/i.test(text) ? 'Requested' : 'Reserved', date: null, start: null, end: null, editId: id, startsAt: null };
+  }))).filter((reservation) => reservation.editId);
 }
 
 async function scanReservations(): Promise<void> {
-  await withBrowser({ headless: process.env.HEADLESS === '1', viewport: { width: 1400, height: 950 }, defaultTimeout: 30000 }, async (p) => {
+  await withBrowser({ headless: process.env.HEADLESS === '1', viewport: { width: 1400, height: 950 }, defaultTimeout: 30_000 }, async (p) => {
     try {
-      await p.goto(RES_URL, { waitUntil: 'domcontentloaded' });
-      await p.waitForTimeout(1500);
-      if (onAuth(p.url())) { await autoLogin(p, console.log); await p.goto(RES_URL, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(1500); }
-      if (onAuth(p.url())) throw new Error('not signed in (auto-login failed / no creds)');
-
       const reservations = await readReservations(p);
       writeJson(MY_RES_FILE, { updatedAt: new Date().toISOString(), reservations });
       console.log('MY_RESERVATIONS ' + reservations.length);
