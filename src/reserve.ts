@@ -22,6 +22,7 @@ const primary = { start: process.env.START_TIME || '9:00 AM', end: process.env.E
 const fallback = { start: process.env.FB_START_TIME || primary.start, end: process.env.FB_END_TIME || primary.end };
 const targetDate = `${CFG.Y}-${String(CFG.MO + 1).padStart(2, '0')}-${String(CFG.D).padStart(2, '0')}`;
 const requestUrl = `${BASE_URL}/amenity-reservation/resident/amenities/${AMENITY_ID}/request`;
+const PARALLEL = parallelPageCount(process.env.PARALLEL || '1');
 
 fs.mkdirSync(LOG_DIR, { recursive: true });
 const runTag = process.env.RUN_TAG || `fast-${Date.now()}`;
@@ -40,6 +41,10 @@ export function calendarMonthOffset(from: Date, target: { year: number; month: n
 
 export function findAvailableDayIndex(days: { text: string; disabled: boolean }[], targetDay: number): number {
   return days.findIndex((day) => !day.disabled && Number(day.text) === targetDay);
+}
+
+export function parallelPageCount(value: string): number {
+  return Math.max(1, Number.parseInt(value, 10) || 1);
 }
 
 export function reservationResultFromCards(cards: string[], amenity: string, start: string): ReserveResult | null {
@@ -112,15 +117,21 @@ async function submit(page: Page, slot: typeof primary): Promise<ReserveResult> 
 
 async function run(): Promise<void> {
   const result: ReserveResult = { booked: false, message: '' };
-  log(`START current reservation target=${targetDate} primary=${primary.start}-${primary.end}`);
+  log(`START current reservation target=${targetDate} primary=${primary.start}-${primary.end} parallel=${PARALLEL}`);
   try {
     assertCurrentAmenityId(AMENITY_ID);
     const ctx = await chromium.launchPersistentContext(USER_DATA_DIR, { headless: CFG.headless, viewport: { width: 1400, height: 950 } });
     try {
       const page = ctx.pages()[0] || await ctx.newPage();
-      await openRequest(page);
+      const pages = [page];
+      for (let i = 1; i < PARALLEL; i++) pages.push(await ctx.newPage());
+      await Promise.all(pages.map(openRequest));
       while (Date.now() < CFG.fireAt) await sleep(20);
-      let submission = await submit(page, primary);
+      const attempts = await Promise.allSettled(pages.map((p) => submit(p, primary)));
+      let submission = attempts.find((attempt): attempt is PromiseFulfilledResult<ReserveResult> =>
+        attempt.status === 'fulfilled' && (attempt.value.booked || Boolean(attempt.value.requested)),
+      )?.value ?? attempts.find((attempt): attempt is PromiseFulfilledResult<ReserveResult> => attempt.status === 'fulfilled')?.value
+        ?? { booked: false, message: 'all parallel booking attempts failed' };
       if (!submission.booked && !submission.requested && (fallback.start !== primary.start || fallback.end !== primary.end)) {
         await openRequest(page);
         submission = await submit(page, fallback);

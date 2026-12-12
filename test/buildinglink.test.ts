@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { queueStatusForResult, type ReserveResult } from '../src/types.ts';
 import { assertCurrentAmenityId, ensureCurrentApp, isCurrentAppUrl, isLegacyAmenityId, loadAmenities, matchesReservation, parseCurrentAmenityMeta, reservationOutcome } from '../src/buildinglink.ts';
-import { calendarMonthOffset, findAvailableDayIndex, reservationResultFromCards } from '../src/reserve.ts';
+import { calendarMonthOffset, findAvailableDayIndex, parallelPageCount, reservationResultFromCards } from '../src/reserve.ts';
 
 test('recognizes the current app after an auth redirect', () => {
   assert.equal(isCurrentAppUrl('https://auth.buildinglink.com/Account/Login'), false);
@@ -109,4 +109,9 @@ test('recognizes approved current-app cards without a dot-separated title', () =
     reservationResultFromCards(['Movie Theater Saturday, 12/12/26 • 9:00 AM to 10:00 AM Approved'], 'Movie Theater', '9:00 AM'),
     { booked: true, message: 'BOOKED 9:00 AM' },
   );
+});
+
+test('uses at least one and honors the configured parallel page count', () => {
+  assert.equal(parallelPageCount('3'), 3);
+  assert.equal(parallelPageCount('0'), 1);
 });
