@@ -6,7 +6,7 @@
 import fs from 'fs';
 import { BASE_URL, META_FILE, MY_RES_FILE, occupancyFile } from './config.ts';
 import { autoLogin, onAuth } from './auth.ts';
-import { ensureCurrentApp, loadAmenities, parseCurrentAmenityMeta } from './buildinglink.ts';
+import { assertCurrentAmenityId, ensureCurrentApp, loadAmenities, parseCurrentAmenityMeta } from './buildinglink.ts';
 import { withBrowser } from './browser.ts';
 import type { Page } from 'playwright';
 
@@ -193,6 +193,7 @@ async function cancelReservation(): Promise<void> {
   await withBrowser({ headless: process.env.HEADLESS === '1', viewport: { width: 1400, height: 950 }, defaultTimeout: 30_000 }, async (p) => {
     try {
       if (!ID) throw new Error('missing reservation id to cancel');
+      assertCurrentAmenityId(ID);
       await ensureCurrentApp(p, console.log);
       await p.goto(EDIT_URL(ID), { waitUntil: 'domcontentloaded' });
       const cancel = p.getByTestId('resident-reservation-cancel');
