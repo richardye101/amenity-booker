@@ -103,3 +103,10 @@ test('selects an enabled calendar day when BuildingLink omits aria labels', () =
   assert.equal(findAvailableDayIndex([{ text: '11', disabled: false }, { text: '12', disabled: false }], 12), 1);
   assert.equal(findAvailableDayIndex([{ text: '12', disabled: true }], 12), -1);
 });
+
+test('recognizes approved current-app cards without a dot-separated title', () => {
+  assert.deepEqual(
+    reservationResultFromCards(['Movie Theater Saturday, 12/12/26 • 9:00 AM to 10:00 AM Approved'], 'Movie Theater', '9:00 AM'),
+    { booked: true, message: 'BOOKED 9:00 AM' },
+  );
+});

@@ -44,7 +44,7 @@ export function findAvailableDayIndex(days: { text: string; disabled: boolean }[
 
 export function reservationResultFromCards(cards: string[], amenity: string, start: string): ReserveResult | null {
   const hasStart = new RegExp(`(?:^|\\s|·)${escape(start)}(?=$|\\s|·)`);
-  const card = cards.find((text) => text.split('·')[0].trim() === amenity && hasStart.test(text));
+  const card = cards.find((text) => text.includes(amenity) && hasStart.test(text));
   if (!card) return null;
   const outcome = reservationOutcome(card);
   if (outcome === 'requested') return { booked: false, requested: true, message: 'Requested by BuildingLink' };
