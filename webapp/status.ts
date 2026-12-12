@@ -34,7 +34,7 @@ export function deriveStatus(job: Job, alive: boolean): DerivedStatus {
   const log = readLog(job.runTag);
   let phase = 'starting';
   if (/RESERVE_RESULT/.test(log)) {
-    phase = /"booked":true/.test(log) ? 'booked' : (/LOGIN_RESULT/.test(log) ? 'done' : 'failed');
+    phase = /"booked":true/.test(log) ? 'booked' : (/"requested":true/.test(log) ? 'requested' : 'failed');
   } else if (/LOGIN_RESULT .*"ok":true/.test(log)) phase = 'logged-in';
   else if (/\bFIRE\b/.test(log)) phase = 'firing';
   else if (/PREWARMED/.test(log)) phase = 'armed';

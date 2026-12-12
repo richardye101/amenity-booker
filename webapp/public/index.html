@@ -404,13 +404,14 @@ async function removeQueued(id, firing){ if(firing && !confirm('Cancel this book
 function renderQueue(q){
   const el = $('queueList'); if(!el) return;
   if(!q || !q.length){ el.innerHTML = '<span class="muted">Nothing queued. Fill in a booking and click Add to queue.</span>'; return; }
-  const pill = { queued:'armed', running:'firing', booked:'booked', failed:'failed' };
+  const pill = { queued:'armed', running:'firing', booked:'booked', requested:'starting', failed:'failed' };
   el.innerHTML = q.sort((a,b)=>a.fireAt-b.fireAt).map(e=>{
     const c=e.config||{};
     const firing = e.status==='running';
     const rm = `<button class="${firing?'stop':'sec'}" style="padding:3px 9px" onclick="removeQueued('${e.id}',${firing})">${firing?'Cancel':'✕'}</button>`;
     const res = e.result ? ` — ${e.result}` : '';
-    return `<div class="resrow"><span class="pill ${pill[e.status]||'starting'}">${e.status}</span> <b>${c.amenityName||''}</b> · ${c.date||''} · ${c.primary||''}${c.fallback?(' → '+c.fallback):''}${c.dryRun?' · DRY':''}<br><span class="muted">fires ${c.fire||''}${res}</span> ${rm}</div>`;
+    const status = e.status==='requested' ? 'Requested by BuildingLink' : e.status;
+    return `<div class="resrow"><span class="pill ${pill[e.status]||'starting'}">${status}</span> <b>${c.amenityName||''}</b> · ${c.date||''} · ${c.primary||''}${c.fallback?(' → '+c.fallback):''}${c.dryRun?' · DRY':''}<br><span class="muted">fires ${c.fire||''}${res}</span> ${rm}</div>`;
   }).join('');
 }
 async function stop(id){ try{ await api('/api/stop','POST',{id}); refresh(); }catch(e){ banner(e.message,'err'); } }
@@ -447,7 +448,7 @@ function jobCard(j){
   }
 
   // Bookings: full card.
-  const res = j.result ? (j.result.booked?('✅ '+j.result.message):('❌ '+j.result.message)) : '';
+  const res = j.result ? (j.result.booked?('✅ '+j.result.message):(j.result.requested?'⏳ Requested by BuildingLink':('❌ '+j.result.message))) : '';
   const cd = (j.status==='armed' && j.lastCountdown) ? ` · fires in ~${j.lastCountdown}` : '';
   const title = `🎾 ${c.amenityName||('#'+c.amenity)} · ${c.date||''} · ${c.primary||''}${c.fallback?(' → fallback '+c.fallback):''}${c.dryRun?' · DRY':''}`;
   return `<div class="card" style="margin:10px 0 0">

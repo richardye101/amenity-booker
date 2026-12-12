@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ensureCurrentApp, isCurrentAppUrl, isLegacyAmenityId, loadAmenities, parseCurrentAmenityMeta, reservationOutcome } from '../src/buildinglink.ts';
+import { queueStatusForResult, type ReserveResult } from '../src/types.ts';
+import { assertCurrentAmenityId, ensureCurrentApp, isCurrentAppUrl, isLegacyAmenityId, loadAmenities, matchesReservation, parseCurrentAmenityMeta, reservationOutcome } from '../src/buildinglink.ts';
 
 test('recognizes the current app after an auth redirect', () => {
   assert.equal(isCurrentAppUrl('https://auth.buildinglink.com/Account/Login'), false);
@@ -60,4 +61,19 @@ test('parses current amenity windows into UUID metadata', () => {
 test('maps a current requested reservation to a terminal requested outcome', () => {
   assert.equal(reservationOutcome('Requested'), 'requested');
   assert.equal(reservationOutcome('Reserved'), 'booked');
+});
+
+test('rejects a legacy booking before browser launch', () => {
+  assert.throws(() => assertCurrentAmenityId('61232'), /legacy numeric amenity ID/);
+  assert.doesNotThrow(() => assertCurrentAmenityId('a8319ade-c7d1-4fd5-8b95-d9bbecb3d2de'));
+});
+
+test('requires the submitted reservation to appear in the current list', () => {
+  assert.equal(matchesReservation({ amenity: 'Basketball Court', date: '2026-12-12', start: '09:00' }, { amenity: 'Basketball Court', startLocal: '2026-12-12T09:00:00', status: 'Reserved' }), true);
+  assert.equal(matchesReservation({ amenity: 'Basketball Court', date: '2026-12-12', start: '09:00' }, { amenity: 'Basketball Court', startLocal: '2026-12-12T10:00:00', status: 'Reserved' }), false);
+});
+
+test('keeps a requested submission terminal in the queue', () => {
+  const result: ReserveResult = { booked: false, requested: true, message: 'Requested by BuildingLink' };
+  assert.equal(queueStatusForResult(result), 'requested');
 });

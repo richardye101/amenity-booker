@@ -78,3 +78,17 @@ export function reservationOutcome(status: string): 'booked' | 'requested' | 'fa
   return /reserved|confirmed|approved/i.test(status) ? 'booked' : 'failed';
 }
 
+export function assertCurrentAmenityId(id: string): void {
+  if (isLegacyAmenityId(id)) throw new Error(`legacy numeric amenity ID ${id}; re-add this booking from the current amenity list`);
+}
+
+export function matchesReservation(
+  expected: { amenity: string; date: string; start: string },
+  reservation: { amenity: string; startLocal: string; status: string },
+): boolean {
+  const start = `${expected.date}T${expected.start}`;
+  return reservation.amenity === expected.amenity
+    && reservation.startLocal.startsWith(start)
+    && reservationOutcome(reservation.status) !== 'failed';
+}
+

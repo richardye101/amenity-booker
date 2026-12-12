@@ -30,6 +30,7 @@ export type AmenityMetaMap = Record<string, AmenityMeta>;
 // Result printed by the reserve engine as `RESERVE_RESULT {...}`.
 export interface ReserveResult {
   booked: boolean;
+  requested?: boolean;
   message: string;
 }
 
@@ -43,7 +44,12 @@ export interface Job {
   startedAt: string;
 }
 
-export type QueueStatus = 'queued' | 'running' | 'booked' | 'failed';
+export type QueueStatus = 'queued' | 'running' | 'booked' | 'requested' | 'failed';
+
+export function queueStatusForResult(result: ReserveResult): QueueStatus {
+  if (result.booked) return 'booked';
+  return result.requested ? 'requested' : 'failed';
+}
 
 export interface QueueConfig {
   amenity: string | number;

@@ -6,7 +6,7 @@ import fs from 'fs';
 import { QUEUE_FILE, META_FILE } from '../src/config.ts';
 import { spawnJob, getActiveId, hasProc } from './jobs.ts';
 import { readLog } from './status.ts';
-import type { QueueEntry } from '../src/types.ts';
+import { queueStatusForResult, type QueueEntry } from '../src/types.ts';
 
 export const LEAD_MS = 10 * 60 * 1000;
 
@@ -47,13 +47,12 @@ export function reconcileQueue(): void {
   for (const e of queue) {
     if (e.status !== 'running' || (e.runTag && hasProc(e.runTag))) continue;
     const m = readLog(e.runTag || '').match(/RESERVE_RESULT (\{.*\})/);
-    if (m) { try { const r = JSON.parse(m[1]); e.status = r.booked ? 'booked' : 'failed'; e.result = r.message; } catch { e.status = 'failed'; } }
+    if (m) { try { const r = JSON.parse(m[1]); e.status = queueStatusForResult(r); e.result = r.message; } catch { e.status = 'failed'; } }
     else e.status = e.fireAt > Date.now() ? 'queued' : 'failed'; // crashed before result
   }
-  // A booked slot "moves" to My reservations: drop it from the queue and
-  // refresh the scrape so it shows up there. (Failed entries stay visible.)
-  if (queue.some((e) => e.status === 'booked')) {
-    queue = queue.filter((e) => e.status !== 'booked');
+  // Terminal submissions move to My Reservations; failed entries stay visible.
+  if (queue.some((e) => e.status === 'booked' || e.status === 'requested')) {
+    queue = queue.filter((e) => e.status !== 'booked' && e.status !== 'requested');
     saveQueue();
     if (!getActiveId()) spawnReservations();
     return;
