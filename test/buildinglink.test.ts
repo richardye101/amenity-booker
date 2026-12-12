@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { queueStatusForResult, type ReserveResult } from '../src/types.ts';
 import { assertCurrentAmenityId, ensureCurrentApp, isCurrentAppUrl, isLegacyAmenityId, loadAmenities, matchesReservation, parseCurrentAmenityMeta, reservationOutcome } from '../src/buildinglink.ts';
-import { calendarMonthOffset, reservationResultFromCards } from '../src/reserve.ts';
+import { calendarMonthOffset, findAvailableDayIndex, reservationResultFromCards } from '../src/reserve.ts';
 
 test('recognizes the current app after an auth redirect', () => {
   assert.equal(isCurrentAppUrl('https://auth.buildinglink.com/Account/Login'), false);
@@ -97,4 +97,9 @@ test('calculates calendar navigation from the configured year and month', () => 
 test('keeps a requested submission terminal in the queue', () => {
   const result: ReserveResult = { booked: false, requested: true, message: 'Requested by BuildingLink' };
   assert.equal(queueStatusForResult(result), 'requested');
+});
+
+test('selects an enabled calendar day when BuildingLink omits aria labels', () => {
+  assert.equal(findAvailableDayIndex([{ text: '11', disabled: false }, { text: '12', disabled: false }], 12), 1);
+  assert.equal(findAvailableDayIndex([{ text: '12', disabled: true }], 12), -1);
 });

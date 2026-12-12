@@ -38,6 +38,10 @@ export function calendarMonthOffset(from: Date, target: { year: number; month: n
   return (target.year - from.getFullYear()) * 12 + target.month - from.getMonth();
 }
 
+export function findAvailableDayIndex(days: { text: string; disabled: boolean }[], targetDay: number): number {
+  return days.findIndex((day) => !day.disabled && Number(day.text) === targetDay);
+}
+
 export function reservationResultFromCards(cards: string[], amenity: string, start: string): ReserveResult | null {
   const hasStart = new RegExp(`(?:^|\\s|·)${escape(start)}(?=$|\\s|·)`);
   const card = cards.find((text) => text.split('·')[0].trim() === amenity && hasStart.test(text));
@@ -65,13 +69,12 @@ async function chooseDate(page: Page): Promise<void> {
   const monthButton = page.getByLabel(offset < 0 ? 'Previous month' : 'Next month', { exact: true });
   for (let i = 0; i < Math.abs(offset); i++) await monthButton.click();
 
-  const label = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-    .format(new Date(CFG.Y, CFG.MO, CFG.D));
   const days = page.getByTestId('resident-request-reservation-day');
-  const index = await days.evaluateAll((buttons, dateLabel) => buttons.findIndex((button) =>
-    !button.hasAttribute('disabled') && (button.getAttribute('aria-label') || '').includes(dateLabel),
-  ), label);
-  if (index < 0) throw new Error(`configured date ${label} is not available`);
+  const index = findAvailableDayIndex(await days.evaluateAll((buttons) => buttons.map((button) => ({
+    text: (button.textContent || '').trim(),
+    disabled: button.hasAttribute('disabled'),
+  }))), CFG.D);
+  if (index < 0) throw new Error(`configured date ${CFG.Y}-${String(CFG.MO + 1).padStart(2, '0')}-${String(CFG.D).padStart(2, '0')} is not available`);
   await days.nth(index).click();
 }
 
