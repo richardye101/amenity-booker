@@ -23,6 +23,9 @@ export interface AmenityMeta {
   scrapedOn?: string;
   windowDays?: number | null;
   error?: string;
+  fixedSchedule?: boolean;
+  reservationLimit?: string | null;
+  overlapLimit?: string | null;
 }
 
 export type AmenityMetaMap = Record<string, AmenityMeta>;

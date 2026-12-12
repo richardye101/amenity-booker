@@ -58,7 +58,10 @@ export function parseCurrentAmenityMeta(name: string, text: string, today = new 
   const adEnd = date && month >= 0 ? [Number(date[3]), month + 1, Number(date[2])] : null;
   const offsetDays = adEnd ? Math.round((new Date(adEnd[0], adEnd[1] - 1, adEnd[2]).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000) : null;
   const ruleLabel = advanceText?.match(/\(([^)]+)\)/)?.[1] || null;
-  const hours = text.match(/\b\d{1,2}:\d{2} [AP]M to \d{1,2}:\d{2} [AP]M/i)?.[0] || null;
+  const hours = text.match(/\b\d{1,2}:\d{2} [AP]M to \d{1,2}:\d{2} [AP]M(?: (?:the )?next day)?/i)?.[0] || null;
+  const fixedSchedule = /Start and end times are fixed/i.test(text) || undefined;
+  const reservationLimit = text.match(/Each (?:unit|resident) may reserve up to [^.]+\./i)?.[0] || null;
+  const overlapLimit = text.match(/(?:No overlapping reservations allowed|Up to \d+ reservations may overlap at the same time)\.?/i)?.[0] || null;
 
   return {
     name,
@@ -69,6 +72,9 @@ export function parseCurrentAmenityMeta(name: string, text: string, today = new 
     advanceText,
     hours,
     adEnd,
+    ...(fixedSchedule ? { fixedSchedule } : {}),
+    ...(reservationLimit ? { reservationLimit } : {}),
+    ...(overlapLimit ? { overlapLimit } : {}),
     scrapedOn: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`,
   };
 }

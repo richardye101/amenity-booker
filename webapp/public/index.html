@@ -192,6 +192,9 @@ function updateInfo(){
     if(meta.opensRule) bits.push('📅 '+meta.opensRule+(meta.ruleLabel?(' ('+meta.ruleLabel+')'):''));
     if(meta.hours) bits.push('🕒 '+meta.hours);
     if(meta.duration) bits.push('⏱ '+meta.duration);
+    if(meta.fixedSchedule) bits.push('📌 Fixed start/end times');
+    if(meta.reservationLimit) bits.push('👤 '+meta.reservationLimit);
+    if(meta.overlapLimit) bits.push('↔ '+meta.overlapLimit);
     info.innerHTML = bits.join(' &nbsp;·&nbsp; ') + availNote();
   } else info.textContent = $('amenity').value==='custom' ? 'Custom amenity — window unknown; choose a fire time manually.' : 'No window data yet — run “npm run scan”.';
   const oi = $('openInfo');

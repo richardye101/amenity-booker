@@ -115,3 +115,22 @@ test('uses at least one and honors the configured parallel page count', () => {
   assert.equal(parallelPageCount('3'), 3);
   assert.equal(parallelPageCount('0'), 1);
 });
+
+test('parses guest-suite fixed booking policy', () => {
+  const meta = parseCurrentAmenityMeta('Guest Suite', 'Start and end times are fixed for this amenity. This amenity can be reserved for up to 14 days. Each unit may reserve up to 1 time per day. No overlapping reservations allowed. Hours of operation Sunday 4:00 PM to 11:00 AM the next day.', new Date(2026, 11, 11));
+
+  assert.deepEqual(meta, {
+    name: 'Guest Suite',
+    ruleType: 'unknown',
+    offsetDays: null,
+    opensRule: 'unknown',
+    ruleLabel: null,
+    advanceText: null,
+    hours: '4:00 PM to 11:00 AM the next day',
+    adEnd: null,
+    scrapedOn: '2026-12-11',
+    fixedSchedule: true,
+    reservationLimit: 'Each unit may reserve up to 1 time per day.',
+    overlapLimit: 'No overlapping reservations allowed.',
+  });
+});
