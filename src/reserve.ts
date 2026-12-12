@@ -3,12 +3,13 @@ import type { Page } from 'playwright';
 import fs from 'fs';
 import path from 'path';
 import { BASE_URL, loadEnv, RUN_LOGS as LOG_DIR, USER_DATA_DIR } from './config.ts';
-import { assertCurrentAmenityId, ensureCurrentApp } from './buildinglink.ts';
+import { assertCurrentAmenityId, ensureCurrentApp, reservationOutcome } from './buildinglink.ts';
 import type { ReserveResult } from './types.ts';
 
 loadEnv();
 
 const AMENITY_ID = process.env.AMENITY_ID || '';
+const amenityName = process.env.AMENITY_NAME || '';
 const CFG = {
   Y: Number(process.env.Y),
   MO: Number(process.env.MO),
@@ -33,6 +34,19 @@ const log = (message: string) => {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+export function calendarMonthOffset(from: Date, target: { year: number; month: number }): number {
+  return (target.year - from.getFullYear()) * 12 + target.month - from.getMonth();
+}
+
+export function reservationResultFromCards(cards: string[], amenity: string, start: string): ReserveResult | null {
+  const hasStart = new RegExp(`(?:^|\\s|·)${escape(start)}(?=$|\\s|·)`);
+  const card = cards.find((text) => text.split('·')[0].trim() === amenity && hasStart.test(text));
+  if (!card) return null;
+  const outcome = reservationOutcome(card);
+  if (outcome === 'requested') return { booked: false, requested: true, message: 'Requested by BuildingLink' };
+  return outcome === 'booked' ? { booked: true, message: `BOOKED ${start}` } : null;
+}
+
 async function screenshot(page: Page, name: string): Promise<void> {
   const file = path.join(LOG_DIR, `${runTag}-${name}.png`);
   await page.screenshot({ path: file }).catch(() => {});
@@ -46,25 +60,51 @@ async function openRequest(page: Page): Promise<void> {
   await page.getByTestId('resident-request-reservation-day').first().waitFor({ state: 'visible', timeout: 20_000 });
 }
 
+async function chooseDate(page: Page): Promise<void> {
+  const offset = calendarMonthOffset(new Date(), { year: CFG.Y, month: CFG.MO });
+  const monthButton = page.getByLabel(offset < 0 ? 'Previous month' : 'Next month', { exact: true });
+  for (let i = 0; i < Math.abs(offset); i++) await monthButton.click();
+
+  const label = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+    .format(new Date(CFG.Y, CFG.MO, CFG.D));
+  const days = page.getByTestId('resident-request-reservation-day');
+  const index = await days.evaluateAll((buttons, dateLabel) => buttons.findIndex((button) =>
+    !button.hasAttribute('disabled') && (button.getAttribute('aria-label') || '').includes(dateLabel),
+  ), label);
+  if (index < 0) throw new Error(`configured date ${label} is not available`);
+  await days.nth(index).click();
+}
+
 async function chooseSlot(page: Page, slot: typeof primary): Promise<void> {
-  const day = page.locator('[data-testid="resident-request-reservation-day"]:not([disabled])').filter({ hasText: new RegExp(`^${CFG.D}$`) }).first();
-  await day.click();
+  await chooseDate(page);
   await page.getByTestId('resident-request-reservation-start-time').filter({ hasText: new RegExp(`^${escape(slot.start)}$`) }).first().click();
   await page.getByTestId('resident-request-reservation-end-time').filter({ hasText: new RegExp(`^${escape(slot.end)}$`) }).first().click();
   await page.getByTestId('resident-request-reservation-waiver-checkbox').click();
   await page.getByTestId('resident-request-reservation-save').waitFor({ state: 'visible', timeout: 10_000 });
 }
 
+async function submittedReservation(page: Page, slot: typeof primary): Promise<ReserveResult | null> {
+  const view = page.getByText('View my reservations', { exact: true });
+  if (await view.count()) await view.click();
+  await page.getByTestId('resident-reservations-list').waitFor({ state: 'visible', timeout: 20_000 });
+
+  const deadline = Date.now() + 20_000;
+  const cards = page.getByTestId('resident-reservation-card');
+  do {
+    const result = reservationResultFromCards(await cards.allTextContents(), amenityName, slot.start);
+    if (result) return result;
+    await page.waitForTimeout(500);
+  } while (Date.now() < deadline);
+  return null;
+}
+
 async function submit(page: Page, slot: typeof primary): Promise<ReserveResult> {
   await chooseSlot(page, slot);
   if (CFG.dryRun) return { booked: true, message: `DRY RUN ${slot.start}–${slot.end} (not saved)` };
   await page.getByTestId('resident-request-reservation-save').click();
-  await page.waitForTimeout(2_000);
   await screenshot(page, 'after-save');
-  const text = await page.locator('body').innerText().catch(() => '');
-  if (/requested/i.test(text)) return { booked: false, requested: true, message: 'Requested by BuildingLink' };
-  if (/success|confirmed|reservation saved|reservation created/i.test(text)) return { booked: true, message: `BOOKED ${slot.start}–${slot.end}` };
-  return { booked: false, message: `NOT booked ${slot.start}–${slot.end}: ${text.replace(/\s+/g, ' ').slice(0, 240)}` };
+  const result = await submittedReservation(page, slot);
+  return result || { booked: false, message: `NOT booked ${slot.start}–${slot.end}: reservation did not appear in BuildingLink` };
 }
 
 async function run(): Promise<void> {

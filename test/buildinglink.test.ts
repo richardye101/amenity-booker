@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { queueStatusForResult, type ReserveResult } from '../src/types.ts';
 import { assertCurrentAmenityId, ensureCurrentApp, isCurrentAppUrl, isLegacyAmenityId, loadAmenities, matchesReservation, parseCurrentAmenityMeta, reservationOutcome } from '../src/buildinglink.ts';
+import { calendarMonthOffset, reservationResultFromCards } from '../src/reserve.ts';
 
 test('recognizes the current app after an auth redirect', () => {
   assert.equal(isCurrentAppUrl('https://auth.buildinglink.com/Account/Login'), false);
@@ -71,6 +72,26 @@ test('rejects a legacy booking before browser launch', () => {
 test('requires the submitted reservation to appear in the current list', () => {
   assert.equal(matchesReservation({ amenity: 'Basketball Court', date: '2026-12-12', start: '09:00' }, { amenity: 'Basketball Court', startLocal: '2026-12-12T09:00:00', status: 'Reserved' }), true);
   assert.equal(matchesReservation({ amenity: 'Basketball Court', date: '2026-12-12', start: '09:00' }, { amenity: 'Basketball Court', startLocal: '2026-12-12T10:00:00', status: 'Reserved' }), false);
+});
+
+test('waits for the matching current reservation before reporting a terminal result', () => {
+  assert.equal(
+    reservationResultFromCards([
+      'Basketball Court · December 12, 2026 · 9:30 AM · Reserved',
+      'Tennis Court · December 12, 2026 · 9:00 AM · Requested',
+    ], 'Basketball Court', '9:00 AM'),
+    null,
+  );
+  assert.deepEqual(
+    reservationResultFromCards(['Basketball Court · December 12, 2026 · 9:00 AM · Requested'], 'Basketball Court', '9:00 AM'),
+    { booked: false, requested: true, message: 'Requested by BuildingLink' },
+  );
+});
+
+test('calculates calendar navigation from the configured year and month', () => {
+  assert.equal(calendarMonthOffset(new Date(2026, 10, 11), { year: 2026, month: 11 }), 1);
+  assert.equal(calendarMonthOffset(new Date(2026, 11, 11), { year: 2026, month: 11 }), 0);
+  assert.equal(calendarMonthOffset(new Date(2027, 0, 11), { year: 2026, month: 11 }), -1);
 });
 
 test('keeps a requested submission terminal in the queue', () => {
