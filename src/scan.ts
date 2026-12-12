@@ -196,52 +196,30 @@ async function scanReservations(): Promise<void> {
 }
 
 // ---- cancel ----------------------------------------------------------------
-// Cancel one reservation by its edit id (the id in the row's EditReservation.aspx
-// link). BuildingLink's flow: open the edit page, click "Edit" to enter edit mode
-// (that reveals the cancel button), then click "Cancel Reservation" and accept the
-// confirm. Env: CANCEL_ID (required), plus CANCEL_LABEL for logging. Rewrites
-// my-reservations.json on exit so the panel reflects the change.
-const EDIT_URL = (id: string) => `${BASE_URL}/V2/Tenant/Amenities/EditReservation.aspx?id=${id}&from=2`;
+// Current-app reservation IDs are detail-route IDs. The panel only invokes this
+// for IDs returned by the current reservations list.
+const EDIT_URL = (id: string) => `${BASE_URL}/amenity-reservation/resident/reservations/${id}`;
 
 async function cancelReservation(): Promise<void> {
   const ID = process.env.CANCEL_ID || '';
   const LABEL = process.env.CANCEL_LABEL || ID;
   const result = { cancelled: false, message: '' };
-  await withBrowser({ headless: process.env.HEADLESS === '1', viewport: { width: 1400, height: 950 }, defaultTimeout: 30000 }, async (p) => {
-    p.on('dialog', (d) => { console.log('confirm dialog: ' + d.message()); d.accept().catch(() => {}); });   // accept "are you sure?"
+  await withBrowser({ headless: process.env.HEADLESS === '1', viewport: { width: 1400, height: 950 }, defaultTimeout: 30_000 }, async (p) => {
     try {
       if (!ID) throw new Error('missing reservation id to cancel');
-      const goEdit = async () => { await p.goto(EDIT_URL(ID), { waitUntil: 'domcontentloaded' }).catch(() => {}); await p.waitForTimeout(1500); };
-      await goEdit();
-      if (onAuth(p.url())) { await autoLogin(p, console.log); await goEdit(); }
-      if (onAuth(p.url())) throw new Error('not signed in (auto-login failed / no creds)');
-
-      // Enter edit mode — the Cancel Reservation button only renders after this.
-      const editSel = '#ctl00_ContentPlaceHolder1_HeaderEditButton, #ctl00_ContentPlaceHolder1_FooterEditButton';
-      if (!(await p.locator(editSel).count().catch(() => 0))) throw new Error('no Edit button — reservation not editable (past or already cancelled?)');
-      await p.locator(editSel).first().click().catch(() => {});
-      await p.waitForTimeout(2500);   // RadAjax swaps the content panel in
-
-      const cancelSel = '#ctl00_ContentPlaceHolder1_FooterCancelReservationButton, #ctl00_ContentPlaceHolder1_HeaderCancelReservationButton';
-      if (!(await p.locator(cancelSel).count().catch(() => 0))) throw new Error('Cancel Reservation button did not appear after Edit');
-      console.log('clicking Cancel Reservation for ' + LABEL);
-      await Promise.all([p.waitForLoadState('domcontentloaded').catch(() => {}), p.locator(cancelSel).first().click().catch(() => {})]);
-      await p.waitForTimeout(2500);
-
-      // Verify + refresh: reload My Reservations and confirm this id is gone.
-      // The grid can lag a beat after the cancel postback, so poll a few times
-      // before concluding it failed.
-      let reservations: Awaited<ReturnType<typeof readReservations>> = [];
-      let stillThere = true;
-      for (let attempt = 0; attempt < 4 && stillThere; attempt++) {
-        await p.goto(RES_URL, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(1500);
-        if (onAuth(p.url())) { await autoLogin(p, console.log); continue; }
-        reservations = await readReservations(p);
-        stillThere = reservations.some((r) => r.editId === ID);
-      }
-      writeJson(MY_RES_FILE, { updatedAt: new Date().toISOString(), reservations });
-      result.cancelled = !stillThere;
-      result.message = stillThere ? `still present after cancel — check the site (${LABEL})` : `cancelled ${LABEL}`;
+      await ensureCurrentApp(p, console.log);
+      await p.goto(EDIT_URL(ID), { waitUntil: 'domcontentloaded' });
+      const cancel = p.getByTestId('resident-reservation-cancel');
+      await cancel.waitFor({ state: 'visible', timeout: 20_000 });
+      await cancel.click();
+      const dialog = p.getByTestId('resident-reservation-cancel-dialog');
+      await dialog.waitFor({ state: 'visible', timeout: 10_000 });
+      await p.getByTestId('resident-reservation-cancel-confirm').click();
+      await p.waitForTimeout(2_000);
+      const visibleDialog = await dialog.isVisible().catch(() => false);
+      const text = await p.locator('body').innerText().catch(() => '');
+      result.cancelled = !visibleDialog && !/\berror\b|failed/i.test(text);
+      result.message = result.cancelled ? `cancelled ${LABEL}` : `cancellation was not confirmed (${LABEL})`;
     } catch (e) {
       result.message = String((e as Error).message || e);
       console.log('ERROR ' + result.message);
