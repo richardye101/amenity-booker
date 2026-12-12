@@ -62,7 +62,8 @@ const server = http.createServer(async (req, res) => {
 
   if (p === '/api/amenities' && req.method === 'GET') {
     const meta = loadMeta();
-    return send(res, 200, { baseUrl: BASE_URL, amenities: AMENITIES.map((a) => ({ ...a, meta: meta[a.id] || null })) });
+    const amenities = Object.entries(meta).map(([id, value]) => ({ id, name: value.name }));
+    return send(res, 200, { baseUrl: BASE_URL, amenities: (amenities.length ? amenities : AMENITIES).map((a) => ({ ...a, meta: meta[a.id] || null })) });
   }
 
   if (p === '/api/state' && req.method === 'GET') {
@@ -108,8 +109,9 @@ const server = http.createServer(async (req, res) => {
     if (!b.amenityId || !b.date || !b.start || !b.end) return send(res, 400, { error: 'amenityId, date, start, end required' });
     const dp = dateParts(b.date);
     const s = toDisplay(b.start), e = toDisplay(b.end);
+    const amenityName = loadMeta()[String(b.amenityId)]?.name || AMENITIES.find((a) => a.id === String(b.amenityId))?.name || `#${b.amenityId}`;
     const env: Record<string, string> = {
-      AMENITY_ID: String(b.amenityId),
+      AMENITY_ID: String(b.amenityId), AMENITY_NAME: amenityName,
       TARGET_TITLE: dp.title, Y: String(dp.Y), MO: String(dp.MO), D: String(dp.D),
       START_TIME: s.display, END_TIME: e.display, START_H: String(s.hour24), END_H: String(e.hour24),
     };
@@ -133,7 +135,7 @@ const server = http.createServer(async (req, res) => {
 
     queue.push({
       id: 'q' + Date.now(), fireAt, env, status: 'queued', queuedAt: new Date().toISOString(),
-      config: { amenity: b.amenityId, amenityName: (AMENITIES.find((a) => a.id === String(b.amenityId)) || {} as any).name || `#${b.amenityId}`,
+      config: { amenity: b.amenityId, amenityName,
         date: dp.title, primary: `${s.display}-${e.display}`, fallback: b.fallbackEnabled ? `${env.FB_START_TIME}-${env.FB_END_TIME}` : null,
         fire: new Date(fireAt).toLocaleString(), dryRun: !!b.dryRun },
     });
